@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI/ML Learning Chatbot</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 LearnMate AI</h1>
+            <p class="subtitle">Smart Chatbot for Recommending YouTube Tutorials, Images, and Learning Resources</p>
+        </header>
+
+        <div class="chat-container">
+            <div class="chat-messages" id="chatMessages">
+                <div class="message bot-message">
+                    <div class="message-content">
+                        <p>👋 Hello! I’m your learning assistant. You can ask me about any study topic, such as</p>
+                        <ul>
+                            <li>"Explain CNN"</li>
+                            <li>"Best tutorials to learn a subject"</li>
+                            <li>"Learn Python for Machine Learning"</li>
+                            <li>"Beginner-friendly learning resources"</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="input-container">
+                <input 
+                    type="text" 
+                    id="userInput" 
+                    placeholder="Type your learning query here..." 
+                    autocomplete="off"
+                >
+                <button id="sendButton">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chatMessages');
+        const userInput = document.getElementById('userInput');
+        const sendButton = document.getElementById('sendButton');
+
+        // Function to add user message
+        function addUserMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message user-message';
+            messageDiv.innerHTML = `<div class="message-content"><p>${escapeHtml(message)}</p></div>`;
+            chatMessages.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Function to add bot response
+        function addBotResponse(data) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message bot-message';
+            
+            let html = '<div class="message-content">';
+            
+            // Topic Summary
+            if (data.topic_summary) {
+                html += `<div class="response-section">
+                    <h3>📌 Topic Summary</h3>
+                    <p>${escapeHtml(data.topic_summary)}</p>
+                </div>`;
+            }
+            
+            // YouTube Tutorials
+            if (data.youtube_tutorials && data.youtube_tutorials.length > 0) {
+                html += `<div class="response-section">
+                    <h3>🎥 Top YouTube Tutorials</h3>
+                    <ul>`;
+                data.youtube_tutorials.forEach(tutorial => {
+                    html += `<li><a href="${tutorial.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(tutorial.title)}</a></li>`;
+                });
+                html += `</ul></div>`;
+            }
+            
+            // Learning Resources
+            if (data.learning_resources && data.learning_resources.length > 0) {
+                html += `<div class="response-section">
+                    <h3>📚 Learning Resources</h3>
+                    <ul>`;
+                data.learning_resources.forEach(resource => {
+                    const typeLabel = resource.type ? ` [${resource.type}]` : '';
+                    html += `<li><a href="${resource.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(resource.title)}${typeLabel}</a></li>`;
+                });
+                html += `</ul></div>`;
+            }
+            
+            // Images (only if available)
+            if (data.images && data.images.length > 0) {
+                html += `<div class="response-section">
+                    <h3>🖼 Visual Aids</h3>
+                    <div class="image-gallery">`;
+                data.images.forEach(image => {
+                    html += `<img src="${image.url}" alt="${escapeHtml(image.alt)}" loading="lazy">`;
+                });
+                html += `</div></div>`;
+            }
+            
+            html += '</div>';
+            messageDiv.innerHTML = html;
+            chatMessages.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Function to show error
+        function showError(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message bot-message error';
+            messageDiv.innerHTML = `<div class="message-content"><p>❌ ${escapeHtml(message)}</p></div>`;
+            chatMessages.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Function to show loading
+        function showLoading() {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message bot-message';
+            messageDiv.id = 'loadingMessage';
+            messageDiv.innerHTML = '<div class="message-content"><p>⏳ Searching for the best resources...</p></div>';
+            chatMessages.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Function to remove loading
+        function removeLoading() {
+            const loadingMsg = document.getElementById('loadingMessage');
+            if (loadingMsg) {
+                loadingMsg.remove();
+            }
+        }
+
+        // Function to scroll to bottom
+        function scrollToBottom() {
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // Function to escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Function to send message
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            // Add user message
+            addUserMessage(message);
+            userInput.value = '';
+            
+            // Show loading
+            showLoading();
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+
+                removeLoading();
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    showError(errorData.error || 'An error occurred');
+                    return;
+                }
+
+                const data = await response.json();
+                addBotResponse(data);
+            } catch (error) {
+                removeLoading();
+                showError('Failed to connect to the server. Please try again.');
+                console.error('Error:', error);
+            }
+        }
+
+        // Event listeners
+        sendButton.addEventListener('click', sendMessage);
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Focus input on load
+        userInput.focus();
+    </script>
+</body>
+</html>
+
